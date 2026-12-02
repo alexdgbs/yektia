@@ -1481,20 +1481,33 @@
   }
 
   .appointment-calendar {
-    padding: 13px 10px;
+    padding: 13px 8px;
   }
 
   .appointment-calendar__months {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .appointment-month__weekdays,
+  .appointment-month__days {
+    gap: 2px;
+  }
+
   .appointment-day,
   .appointment-day-empty {
-    min-height: 48px;
+    min-height: 52px;
+  }
+
+  .appointment-day {
+    padding: 3px 0;
   }
 
   .appointment-day small {
-    font-size: 9px;
+    font-size: 8px;
+  }
+
+  .appointment-day small span {
+    display: block;
   }
 
   .selected-date {
