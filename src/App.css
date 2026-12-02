@@ -610,7 +610,7 @@ select:focus-visible {
     display: none;
   }
   .appointment-day--skeleton {
-    min-height: 48px;
+    min-height: 52px;
   }
 }
 /* Píldoras sin texto en los filtros mientras cargan los perfiles. */

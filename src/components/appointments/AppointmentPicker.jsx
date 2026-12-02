@@ -362,11 +362,18 @@ export default function AppointmentPicker({ doctor, auth, onNavigate }) {
                           >
                             <strong>{dateFromKey(day).getUTCDate()}</strong>
                             <small>
-                              {openCount
-                                ? `${openCount} ${openCount === 1 ? "horario" : "horarios"}`
-                                : isFull
-                                  ? "Completo"
-                                  : ""}
+                              {openCount ? (
+                                <>
+                                  {openCount}{" "}
+                                  <span>
+                                    {openCount === 1 ? "horario" : "horarios"}
+                                  </span>
+                                </>
+                              ) : isFull ? (
+                                "Completo"
+                              ) : (
+                                ""
+                              )}
                             </small>
                           </button>
                         );
