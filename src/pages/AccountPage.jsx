@@ -111,8 +111,7 @@ function Dashboard({ auth, onNavigate }) {
     : isDoctor
       ? "Médico"
       : "Paciente";
-  // El médico ve su próxima cita con un paciente; el paciente, su próxima
-  // cita. Antes el médico siempre miraba su lista personal (vacía).
+  // El médico ve su próxima cita con un paciente; el paciente, la suya.
   const upcoming = isAdmin
     ? null
     : nextAppointment(isDoctor ? appointments.practice : appointments.personal);

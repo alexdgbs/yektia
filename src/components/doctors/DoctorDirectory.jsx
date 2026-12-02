@@ -29,7 +29,30 @@ export default function DoctorDirectory({
   onQueryChange = () => {},
   visibleDoctorId = "",
 }) {
-  const [compared, setCompared] = useState([]);
+  // La selección vive en la sesión: sobrevive a recargar y se borra al
+  // cerrar la pestaña.
+  const COMPARE_STORAGE_KEY = "yektia:comparador";
+  const [comparedIds, setComparedIds] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        sessionStorage.getItem(COMPARE_STORAGE_KEY) || "[]",
+      );
+      return Array.isArray(saved) ? saved.map(String).slice(0, 3) : [];
+    } catch {
+      return [];
+    }
+  });
+  const compared = useMemo(
+    () => doctors.filter((doctor) => comparedIds.includes(String(doctor._id))),
+    [doctors, comparedIds],
+  );
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(comparedIds));
+    } catch {
+      // Sin storage, el comparador solo vive en memoria.
+    }
+  }, [comparedIds]);
   const [showComparison, setShowComparison] = useState(false);
   // Si la carga tarda, avisa que la API está despertando (cold start).
   const [slowLoad, setSlowLoad] = useState(false);
@@ -58,9 +81,11 @@ export default function DoctorDirectory({
     () => doctors.filter((doctor) => favoriteIds.has(String(doctor._id))),
     [doctors, favoriteIds],
   );
-  const suggestions = doctors
-    .filter((doctor) => String(doctor._id) !== String(visibleDoctorId))
-    .slice(0, 5);
+  // Todos los demás especialistas: con 6 en el directorio, cortar a 5
+  // dejaba siempre fuera al último por orden alfabético (Mariana).
+  const suggestions = doctors.filter(
+    (doctor) => String(doctor._id) !== String(visibleDoctorId),
+  );
   const filtered = useMemo(
     () =>
       doctors.filter(
@@ -91,12 +116,17 @@ export default function DoctorDirectory({
   }, [showComparison]);
 
   const toggleCompare = (doctor) =>
-    setCompared((current) => {
-      if (current.some((item) => item._id === doctor._id)) {
-        return current.filter((item) => item._id !== doctor._id);
+    setComparedIds((current) => {
+      const id = String(doctor._id);
+      if (current.includes(id)) {
+        return current.filter((item) => item !== id);
       }
-      return current.length < 3 ? [...current, doctor] : current;
+      return current.length < 3 ? [...current, id] : current;
     });
+
+  // Hay filtros activos cuando se busca algo o se filtra por especialidad:
+  // solo en ese caso tiene sentido ofrecer limpiarlos.
+  const hasActiveFilters = query.trim() !== "" || selectedSpecialty !== "Todas";
 
   return (
     <section
@@ -295,9 +325,7 @@ export default function DoctorDirectory({
                     onSelect={onSelectDoctor}
                     onCompare={toggleCompare}
                     isOwnProfile={isOwnDoctorProfile(auth.user, doctor)}
-                    isCompared={compared.some(
-                      (item) => item._id === doctor._id,
-                    )}
+                    isCompared={comparedIds.includes(String(doctor._id))}
                   />
                 ))}
               </div>
@@ -314,17 +342,19 @@ export default function DoctorDirectory({
                     ? "Guarda un especialista desde su perfil para verlo aquí."
                     : "Prueba con otro nombre, especialidad o zona."}
                 </p>
-                <button
-                  className="feed-reset-button"
-                  type="button"
-                  onClick={() => {
-                    onQueryChange("");
-                    setFavoritesOnly(false);
-                    setSelectedSpecialty("Todas");
-                  }}
-                >
-                  Limpiar filtros
-                </button>
+                {hasActiveFilters && (
+                  <button
+                    className="feed-reset-button"
+                    type="button"
+                    onClick={() => {
+                      onQueryChange("");
+                      setFavoritesOnly(false);
+                      setSelectedSpecialty("Todas");
+                    }}
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -339,7 +369,7 @@ export default function DoctorDirectory({
                   <span className="skeleton-line skeleton-rail-title" />
                 </header>
                 <div className="feed-suggest-list">
-                  {Array.from({ length: 5 }, (_, index) => (
+                  {Array.from({ length: 6 }, (_, index) => (
                     <div className="feed-suggest-item" key={index}>
                       <span className="feed-suggest-avatar skeleton-line" />
                       <span className="feed-suggest-item__copy">
@@ -365,7 +395,10 @@ export default function DoctorDirectory({
                         onClick={() => onSelectDoctor(doctor)}
                         aria-label={`Ver el perfil de ${doctor.nombre}`}
                       >
-                        <span className="feed-suggest-avatar" aria-hidden="true">
+                        <span
+                          className="feed-suggest-avatar"
+                          aria-hidden="true"
+                        >
                           <strong>
                             {doctorInitials(doctor.nombre).toLocaleUpperCase(
                               "es",
@@ -416,9 +449,7 @@ export default function DoctorDirectory({
                   <FiCalendar aria-hidden="true" />
                   <span>
                     <strong>Información actualizada</strong>
-                    <small>
-                      Disponibilidad, precio y valoraciones ayudan a decidir.
-                    </small>
+                    <small>Disponibilidad y precio ayudan a decidir.</small>
                   </span>
                 </li>
               </ul>
