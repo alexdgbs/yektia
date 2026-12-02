@@ -60,7 +60,7 @@ export function validateSchedule(input) {
   return { duration, timezoneOffset, rules, blockedDates };
 }
 
-export function buildUpcomingSlots(doctor, now = new Date(), days = 60) {
+export function buildUpcomingSlots(doctor, now = new Date(), days = 90) {
   const offset = doctor.timezoneOffset ?? MEXICO_CITY_OFFSET_MINUTES;
   const shifted = new Date(now.getTime() + offset * 60_000);
   const base = new Date(

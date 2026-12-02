@@ -16,7 +16,7 @@ test("extracts session cookies and hashes opaque tokens", () => {
   );
   assert.equal(
     sessionTokenFromCookie("theme=dark; caresync_session=legacy123"),
-    "legacy123",
+    "",
   );
   assert.equal(sessionHash("abc123").length, 64);
 });

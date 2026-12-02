@@ -55,6 +55,8 @@ export async function listAvailability(request, response, next) {
         console.error("No se pudo sincronizar la disponibilidad.", error);
       }
     }
+    // 90 días de huecos: con citas de 15 minutos y 7 días por semana son
+    // hasta ~4.300 huecos, así que el tope deja margen.
     const slots = await AvailabilitySlot.find({
       doctor: request.params.doctorId,
       status: "open",
@@ -62,7 +64,7 @@ export async function listAvailability(request, response, next) {
     })
       .select("startsAt endsAt status")
       .sort({ startsAt: 1 })
-      .limit(1000);
+      .limit(5000);
     return response.json(slots);
   } catch (error) {
     return next(error);

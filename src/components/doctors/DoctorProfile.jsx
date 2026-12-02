@@ -107,10 +107,7 @@ export default function DoctorProfile({
   const toggleFavorite = async () => {
     if (favoriteSaving) return;
     if (!auth.user) {
-      setFavoriteNotice({
-        userId: "",
-        text: "Inicia sesión para sincronizar tus especialistas guardados.",
-      });
+      onNavigate?.("/cuenta");
       return;
     }
 
@@ -324,12 +321,12 @@ export default function DoctorProfile({
           </div>
           <h1 id="doctor-profile-title">{doctor.nombre}</h1>
           <p className="profile-description">
-            {doctor.descripcion || "Descripción profesional por confirmar."}
+            {doctor.descripcion || "Sin descripción."}
           </p>
 
           <div className="profile-meta-line">
             <FiMapPin aria-hidden="true" />
-            <span>{doctor.ubicacion || "Ubicación por confirmar"}</span>
+            <span>{doctor.ubicacion || "Sin ubicación"}</span>
           </div>
           {ratingCount > 0 && (
             <div className="profile-rating">
@@ -409,18 +406,6 @@ export default function DoctorProfile({
           {favoriteNoticeText && (
             <p className="profile-favorite-notice" role="status">
               {favoriteNoticeText}
-              {!auth.user && " "}
-              {!auth.user && (
-                <a
-                  href="/cuenta"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigate?.("/cuenta");
-                  }}
-                >
-                  Iniciar sesión
-                </a>
-              )}
             </p>
           )}
         </div>

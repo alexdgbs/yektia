@@ -72,15 +72,14 @@ export default function DoctorCard({
           <p>{doctor.especialidad || "Especialista"}</p>
           <span className="feed-post__location">
             <FiMapPin aria-hidden="true" />
-            {doctor.ubicacion || "Ubicación por confirmar"}
+            {doctor.ubicacion || "Sin ubicación"}
           </span>
         </div>
       </header>
 
       <div className="feed-post__body">
         <p className="feed-post__description">
-          {doctor.descripcion ||
-            "Consulta su especialidad, ubicación y disponibilidad."}
+          {doctor.descripcion || "Sin descripción."}
         </p>
         <div
           className="feed-post__summary"

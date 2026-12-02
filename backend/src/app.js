@@ -63,11 +63,9 @@ export function createApp({ frontendUrls, io }) {
     const mutating = ["POST", "PUT", "PATCH", "DELETE"].includes(
       request.method,
     );
-    // Retirar caresync el 2026-11-13, junto con la cookie en auth.js.
-    const usesSession =
-      /(?:^|;\s*)(?:__Host-)?(?:yektia|caresync)_session=/.test(
-        request.get("cookie") || "",
-      );
+    const usesSession = /(?:^|;\s*)(?:__Host-)?yektia_session=/.test(
+      request.get("cookie") || "",
+    );
     if (!mutating || !usesSession) return next();
     const origin = request.get("origin")?.replace(/[\\/]+$/, "");
     if (origin && allowedOrigins.has(origin)) return next();

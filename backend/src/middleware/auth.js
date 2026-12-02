@@ -16,15 +16,7 @@ export const sessionTokenFromCookie = (header = "") => {
         }
       }),
   );
-  return (
-    cookies["__Host-yektia_session"] ||
-    cookies.yektia_session ||
-    // Retirar el 2026-11-13: ese día vence la última sesión creada antes
-    // del cambio de nombre (las sesiones duran 7 días).
-    cookies["__Host-caresync_session"] ||
-    cookies.caresync_session ||
-    ""
-  );
+  return cookies["__Host-yektia_session"] || cookies.yektia_session || "";
 };
 export const sessionHash = (token) =>
   createHash("sha256").update(token).digest("hex");

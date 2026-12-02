@@ -7,7 +7,7 @@ import DoctorPage from "./pages/DoctorPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import { useDoctors } from "./hooks/useDoctors";
 import { useAuth } from "./hooks/useAuth";
-import { scrollIntoViewSmooth } from "./utils/scroll";
+import { clearStickyHeaderOverlap, scrollIntoViewSmooth } from "./utils/scroll";
 import { API_URL } from "./services/apiConfig";
 import AccountPage from "./pages/AccountPage";
 import "./styles/index.css";
@@ -54,6 +54,13 @@ export default function App() {
   useEffect(() => {
     if (!API_URL) return;
     fetch(`${API_URL}/health`, { credentials: "omit" }).catch(() => {});
+  }, []);
+
+  // La entrada del inicio se anima 0,18 s: se espera a que termine para
+  // medir si el subtítulo quedó tapado por el encabezado.
+  useEffect(() => {
+    const timer = window.setTimeout(clearStickyHeaderOverlap, 300);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const navigateTo = useCallback((path, options = {}) => {
