@@ -9,6 +9,15 @@ import {
 } from "react-icons/fi";
 import LoadingSkeleton from "../LoadingSkeleton";
 import DoctorCard from "./DoctorCard";
+import {
+  doctorFirstName,
+  doctorInitials,
+  doctorPrice,
+  doctorRating,
+  formatCount,
+  isOwnDoctorProfile,
+  matchesDoctorQuery,
+} from "./doctorPresentation";
 
 export default function DoctorDirectory({
   doctors,
@@ -18,46 +27,75 @@ export default function DoctorDirectory({
   auth,
   query = "",
   onQueryChange = () => {},
+  visibleDoctorId = "",
 }) {
-  const [compared, setCompared] = useState([]);
+  const COMPARE_STORAGE_KEY = "yektia:comparador";
+  const [comparedIds, setComparedIds] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        sessionStorage.getItem(COMPARE_STORAGE_KEY) || "[]",
+      );
+      return Array.isArray(saved) ? saved.map(String).slice(0, 3) : [];
+    } catch {
+      return [];
+    }
+  });
+  const compared = useMemo(
+    () => doctors.filter((doctor) => comparedIds.includes(String(doctor._id))),
+    [doctors, comparedIds],
+  );
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(comparedIds));
+    } catch {
+      return;
+    }
+  }, [comparedIds]);
   const [showComparison, setShowComparison] = useState(false);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [slowLoad, setSlowLoad] = useState(false);
+  useEffect(() => {
+    if (!loading) return undefined;
+    setSlowLoad(false);
+    const timer = setTimeout(() => setSlowLoad(true), 6000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+  const loadingText = slowLoad
+    ? "Cargando perfiles… La API está despertando, puede tardar unos segundos más."
+    : "Cargando perfiles…";
+  const [favoritesOnly, setFavoritesOnly] = useState(
+    () => new URLSearchParams(window.location.search).get("guardados") === "1",
+  );
   const [selectedSpecialty, setSelectedSpecialty] = useState("Todas");
-  const [favoriteIds, setFavoriteIds] = useState(new Set());
-  const accountUserId = auth.user
-    ? String(auth.user.email || auth.user.id || auth.user._id || "authenticated")
-    : null;
-  const accountFavoritesKey = [...(auth.user?.favoriteDoctorIds || [])]
-    .map(String)
-    .sort()
-    .join(",");
-  const filtered = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("es");
-    return doctors.filter(
-      (doctor) =>
-        (selectedSpecialty === "Todas" ||
-          doctor.especialidad === selectedSpecialty) &&
-        (!favoritesOnly || favoriteIds.has(String(doctor._id))) &&
-        (!q ||
-          `${doctor.nombre} ${doctor.especialidad} ${doctor.ubicacion || ""}`
-            .toLocaleLowerCase("es")
-            .includes(q)),
-    );
-  }, [doctors, query, selectedSpecialty, favoritesOnly, favoriteIds]);
+  const favoriteIds = useMemo(
+    () => new Set((auth.user?.favoriteDoctorIds || []).map(String)),
+    [auth.user],
+  );
+  const savedDoctors = useMemo(
+    () => doctors.filter((doctor) => favoriteIds.has(String(doctor._id))),
+    [doctors, favoriteIds],
+  );
+  const suggestions = doctors.filter(
+    (doctor) => String(doctor._id) !== String(visibleDoctorId),
+  );
+  const filtered = useMemo(
+    () =>
+      doctors.filter(
+        (doctor) =>
+          (selectedSpecialty === "Todas" ||
+            doctor.especialidad === selectedSpecialty) &&
+          (!favoritesOnly || favoriteIds.has(String(doctor._id))) &&
+          matchesDoctorQuery(doctor, query),
+      ),
+    [doctors, query, selectedSpecialty, favoritesOnly, favoriteIds],
+  );
 
   const specialties = useMemo(
     () => [
       "Todas",
-      ...new Set(
-        doctors.map((doctor) => doctor.especialidad).filter(Boolean),
-      ),
+      ...new Set(doctors.map((doctor) => doctor.especialidad).filter(Boolean)),
     ],
     [doctors],
   );
-
-  useEffect(() => {
-    setFavoriteIds(new Set(accountFavoritesKey.split(",").filter(Boolean)));
-  }, [accountUserId, accountFavoritesKey]);
 
   useEffect(() => {
     if (!showComparison) return undefined;
@@ -69,29 +107,50 @@ export default function DoctorDirectory({
   }, [showComparison]);
 
   const toggleCompare = (doctor) =>
-    setCompared((current) => {
-      if (current.some((item) => item._id === doctor._id)) {
-        return current.filter((item) => item._id !== doctor._id);
+    setComparedIds((current) => {
+      const id = String(doctor._id);
+      if (current.includes(id)) {
+        return current.filter((item) => item !== id);
       }
-      return current.length < 3 ? [...current, doctor] : current;
+      return current.length < 3 ? [...current, id] : current;
     });
 
+  const hasActiveFilters = query.trim() !== "" || selectedSpecialty !== "Todas";
+
   return (
-    <section className="care-feed" id="directorio">
+    <section
+      className={`care-feed${compared.length > 0 ? " has-compare-tray" : ""}`}
+      id="directorio"
+    >
       <div className="page-width care-feed__page">
         <div className="care-feed-layout">
-          <aside className="feed-rail feed-rail--left" aria-label={auth.user ? `Espacio de ${auth.user.nombre}` : "Información de Yektia"}>
+          <aside
+            className="feed-rail feed-rail--left"
+            aria-label={
+              auth.user
+                ? `Espacio de ${auth.user.nombre}`
+                : "Información de Yektia"
+            }
+          >
             <section className="feed-rail-profile">
-              <div className="feed-rail-profile__cover" aria-hidden="true" />
+              <div className="feed-rail-profile__cover">
+                <span>
+                  {loading
+                    ? loadingText
+                    : `${formatCount(doctors.length, "perfil verificado", "perfiles verificados")}`}
+                </span>
+              </div>
               <div className="feed-rail-profile__content">
                 <span className="feed-rail-profile__mark">
-                  {auth.user?.nombre?.trim() || "yektia"}
+                  {auth.user?.nombre?.trim() || "Directorio Yektia"}
                 </span>
                 <h2>{auth.user ? "Tu espacio en Yektia" : "Especialistas"}</h2>
                 {auth.user ? (
                   <>
                     <p className="feed-rail-profile__eyebrow">
-                      {auth.user.role === "doctor" ? "Perfil profesional" : "Cuenta personal"}
+                      {auth.user.role === "doctor"
+                        ? "Perfil profesional"
+                        : "Cuenta personal"}
                     </p>
                     <p>
                       {auth.user.role === "doctor"
@@ -101,23 +160,39 @@ export default function DoctorDirectory({
                   </>
                 ) : (
                   <>
-                    <p className="feed-rail-profile__eyebrow">Directorio médico</p>
-                    <p>
-                      Perfiles, opiniones y horarios disponibles.
+                    <p className="feed-rail-profile__eyebrow">
+                      Directorio médico
                     </p>
+                    <p>Perfiles, opiniones y horarios disponibles.</p>
                   </>
                 )}
               </div>
             </section>
 
-            <section className="feed-rail-card feed-reservation-card" aria-labelledby="reservation-guide-title">
+            <section
+              className="feed-rail-card feed-reservation-card"
+              aria-labelledby="reservation-guide-title"
+            >
               <header>
                 <h3 id="reservation-guide-title">Antes de reservar</h3>
               </header>
               <div className="feed-reservation-card__content">
-                <p><strong>Revisa el perfil</strong><span>Confirma especialidad, cédula, ubicación y precio.</span></p>
-                <p><strong>Elige un horario</strong><span>Comprueba la disponibilidad antes de enviar tu solicitud.</span></p>
-                <p><strong>Da seguimiento</strong><span>Consulta la confirmación desde tu cuenta.</span></p>
+                <p>
+                  <strong>Revisa el perfil</strong>
+                  <span>
+                    Confirma especialidad, cédula, ubicación y precio.
+                  </span>
+                </p>
+                <p>
+                  <strong>Elige un horario</strong>
+                  <span>
+                    Comprueba la disponibilidad antes de enviar tu solicitud.
+                  </span>
+                </p>
+                <p>
+                  <strong>Da seguimiento</strong>
+                  <span>Consulta la confirmación desde tu cuenta.</span>
+                </p>
               </div>
             </section>
           </aside>
@@ -138,7 +213,9 @@ export default function DoctorDirectory({
                         : selectedSpecialty}
                   </h2>
                   <span className="search-count" aria-live="polite">
-                    {loading ? "Cargando perfiles…" : `${filtered.length} ${filtered.length === 1 ? "perfil" : "perfiles"}`}
+                    {loading
+                      ? loadingText
+                      : `${filtered.length} ${filtered.length === 1 ? "perfil" : "perfiles"}`}
                   </span>
                 </div>
                 <div className="favorite-filter">
@@ -147,14 +224,42 @@ export default function DoctorDirectory({
                     className={favoritesOnly ? "is-active" : ""}
                     onClick={() => setFavoritesOnly((current) => !current)}
                     aria-pressed={favoritesOnly}
-                    aria-label={`Mostrar perfiles guardados (${favoriteIds.size})`}
+                    aria-label={`Mostrar perfiles guardados${auth.loading ? "" : ` (${savedDoctors.length})`}`}
                     title="Mostrar perfiles guardados"
                   >
                     <FiBookmark aria-hidden="true" />
                     <span className="favorite-filter__label">Guardados</span>
-                    <span className="favorite-filter__count">{favoriteIds.size}</span>
+                    {!auth.loading && (
+                      <span className="favorite-filter__count">
+                        {savedDoctors.length}
+                      </span>
+                    )}
                   </button>
                 </div>
+              </div>
+
+              <div className="directory-search">
+                <FiSearch aria-hidden="true" />
+                <label className="sr-only" htmlFor="directory-search">
+                  Buscar especialista
+                </label>
+                <input
+                  id="directory-search"
+                  type="search"
+                  placeholder="Buscar especialista"
+                  value={query}
+                  onChange={(event) => onQueryChange(event.target.value)}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="directory-search__clear"
+                    onClick={() => onQueryChange("")}
+                    aria-label="Limpiar búsqueda"
+                  >
+                    <FiX aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               <nav
@@ -165,13 +270,25 @@ export default function DoctorDirectory({
                   <button
                     key={specialty}
                     type="button"
-                    className={selectedSpecialty === specialty ? "is-active" : ""}
+                    className={
+                      selectedSpecialty === specialty ? "is-active" : ""
+                    }
                     onClick={() => setSelectedSpecialty(specialty)}
                     aria-pressed={selectedSpecialty === specialty}
                   >
                     {specialty}
                   </button>
                 ))}
+                {loading &&
+                  ["w110", "w130", "w125", "w95", "w110b", "w150"].map(
+                    (size) => (
+                      <span
+                        key={size}
+                        className={`skeleton-line skeleton-chip skeleton-chip--${size}`}
+                        aria-hidden="true"
+                      />
+                    ),
+                  )}
               </nav>
             </section>
 
@@ -194,68 +311,105 @@ export default function DoctorDirectory({
                     doctor={doctor}
                     onSelect={onSelectDoctor}
                     onCompare={toggleCompare}
-                    isOwnProfile={String(auth.user?.doctorId || "") === String(doctor._id)}
-                    isCompared={compared.some((item) => item._id === doctor._id)}
+                    isOwnProfile={isOwnDoctorProfile(auth.user, doctor)}
+                    isCompared={comparedIds.includes(String(doctor._id))}
                   />
                 ))}
               </div>
             ) : (
               <div className="empty-state feed-empty-state">
                 <FiSearch aria-hidden="true" />
-                <h3>No encontramos perfiles</h3>
-                <p>Prueba con otro nombre, especialidad o zona.</p>
-                <button
-                  className="feed-reset-button"
-                  type="button"
-                  onClick={() => {
-                    onQueryChange("");
-                    setFavoritesOnly(false);
-                    setSelectedSpecialty("Todas");
-                  }}
-                >
-                  Limpiar filtros
-                </button>
+                <h3>
+                  {favoritesOnly
+                    ? "Aún no guardas perfiles"
+                    : "No encontramos perfiles"}
+                </h3>
+                <p>
+                  {favoritesOnly
+                    ? "Guarda un especialista desde su perfil para verlo aquí."
+                    : "Prueba con otro nombre, especialidad o zona."}
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    className="feed-reset-button"
+                    type="button"
+                    onClick={() => {
+                      onQueryChange("");
+                      setFavoritesOnly(false);
+                      setSelectedSpecialty("Todas");
+                    }}
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          <aside className="feed-rail feed-rail--right" aria-label="Especialistas sugeridos y criterios de atención">
-            <section className="feed-rail-card feed-suggest-card">
-              <header>
-                <h3>Otros especialistas</h3>
-              </header>
-              {doctors.length ? (
+          <aside
+            className="feed-rail feed-rail--right"
+            aria-label="Especialistas sugeridos y criterios de atención"
+          >
+            {loading ? (
+              <section className="feed-rail-card" aria-hidden="true">
+                <header>
+                  <span className="skeleton-line skeleton-rail-title" />
+                </header>
                 <div className="feed-suggest-list">
-                  {doctors.slice(0, 5).map((doctor) => (
-                    <button
-                      className="feed-suggest-item"
-                      key={doctor._id}
-                      type="button"
-                      onClick={() => onSelectDoctor(doctor)}
-                      aria-label={`Ver el perfil de ${doctor.nombre}`}
-                    >
-                      <span className="feed-suggest-avatar" aria-hidden="true">
-                        <strong>{doctor.nombre?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("es") || "E"}</strong>
-                        {doctor.imagen && (
-                          <img
-                            src={doctor.imagen}
-                            alt=""
-                            loading="lazy"
-                            onError={(event) => event.currentTarget.remove()}
-                          />
-                        )}
-                      </span>
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <div className="feed-suggest-item" key={index}>
+                      <span className="feed-suggest-avatar skeleton-line" />
                       <span className="feed-suggest-item__copy">
-                        <strong>{doctor.nombre}</strong>
-                        <small>{doctor.especialidad || "Especialista"}</small>
+                        <span className="skeleton-line skeleton-suggest-name" />
+                        <span className="skeleton-line skeleton-suggest-spec" />
                       </span>
-                    </button>
+                    </div>
                   ))}
                 </div>
-              ) : (
-                <p className="feed-suggest-empty">Los perfiles de especialistas aparecerán aquí cuando estén disponibles.</p>
-              )}
-            </section>
+              </section>
+            ) : (
+              suggestions.length >= 2 && (
+                <section className="feed-rail-card">
+                  <header>
+                    <h3>Otros especialistas</h3>
+                  </header>
+                  <div className="feed-suggest-list">
+                    {suggestions.map((doctor) => (
+                      <button
+                        className="feed-suggest-item"
+                        key={doctor._id}
+                        type="button"
+                        onClick={() => onSelectDoctor(doctor)}
+                        aria-label={`Ver el perfil de ${doctor.nombre}`}
+                      >
+                        <span
+                          className="feed-suggest-avatar"
+                          aria-hidden="true"
+                        >
+                          <strong>
+                            {doctorInitials(doctor.nombre).toLocaleUpperCase(
+                              "es",
+                            ) || "E"}
+                          </strong>
+                          {doctor.imagen && (
+                            <img
+                              src={doctor.imagen}
+                              alt=""
+                              loading="lazy"
+                              onError={(event) => event.currentTarget.remove()}
+                            />
+                          )}
+                        </span>
+                        <span className="feed-suggest-item__copy">
+                          <strong>{doctor.nombre}</strong>
+                          <small>{doctor.especialidad || "Especialista"}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )
+            )}
 
             <section className="feed-rail-card feed-trust-card">
               <header>
@@ -264,15 +418,26 @@ export default function DoctorDirectory({
               <ul>
                 <li>
                   <FiShield aria-hidden="true" />
-                  <span><strong>Perfiles verificados</strong><small>Revisamos las credenciales antes de publicar.</small></span>
+                  <span>
+                    <strong>Perfiles verificados</strong>
+                    <small>Revisamos las credenciales antes de publicar.</small>
+                  </span>
                 </li>
                 <li>
                   <FiCheck aria-hidden="true" />
-                  <span><strong>Sin posiciones pagadas</strong><small>Los resultados no se compran ni se patrocinan.</small></span>
+                  <span>
+                    <strong>Sin posiciones pagadas</strong>
+                    <small>
+                      Los resultados no se compran ni se patrocinan.
+                    </small>
+                  </span>
                 </li>
                 <li>
                   <FiCalendar aria-hidden="true" />
-                  <span><strong>Información actualizada</strong><small>Disponibilidad, precio y valoraciones ayudan a decidir.</small></span>
+                  <span>
+                    <strong>Información actualizada</strong>
+                    <small>Disponibilidad y precio ayudan a decidir.</small>
+                  </span>
                 </li>
               </ul>
             </section>
@@ -283,18 +448,18 @@ export default function DoctorDirectory({
           <div className="compare-tray" aria-live="polite">
             <div>
               <span>Comparador</span>
-              <strong>{compared.length} de 3 especialistas</strong>
+              <strong>{`${compared.length} de 3 especialistas`}</strong>
             </div>
             <div className="compare-people">
               {compared.map((doctor) => (
                 <span key={doctor._id}>
-                  {doctor.nombre.replace(/^(Dra?\.)\s/, "").split(" ")[0]}{" "}
+                  {doctorFirstName(doctor.nombre)}{" "}
                   <button
                     type="button"
                     onClick={() => toggleCompare(doctor)}
                     aria-label={`Quitar a ${doctor.nombre}`}
                   >
-                    <FiX />
+                    <FiX aria-hidden="true" />
                   </button>
                 </span>
               ))}
@@ -315,7 +480,8 @@ export default function DoctorDirectory({
             className="comparison-backdrop"
             role="presentation"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setShowComparison(false);
+              if (event.target === event.currentTarget)
+                setShowComparison(false);
             }}
           >
             <section
@@ -335,7 +501,7 @@ export default function DoctorDirectory({
                   aria-label="Cerrar comparación"
                   title="Cerrar comparación"
                 >
-                  <FiX />
+                  <FiX aria-hidden="true" />
                 </button>
               </header>
               <div className="comparison-table">
@@ -350,32 +516,45 @@ export default function DoctorDirectory({
                   <span />
                 </div>
                 {compared.map((doctor) => {
-                  const count = Math.max(0, Number(doctor.ratingCount) || 0);
-                  const average = count ? Number(doctor.promedio) || 0 : 0;
-                  const price = Number(doctor.precio);
+                  const { count, average } = doctorRating(doctor);
+                  const price = doctorPrice(doctor);
                   return (
                     <div className="comparison-column" key={doctor._id}>
-                      <span className="comparison-doctor">
+                      <span>
                         <strong>{doctor.nombre}</strong>
                         <small>{doctor.especialidad}</small>
                       </span>
-                      <span>{doctor.descripcion || "Por confirmar"}</span>
+                      <span>{doctor.descripcion || "Sin descripción"}</span>
                       <span>
                         {count ? (
-                          <><b>{average.toFixed(1)}</b> / 5 · {count} {count === 1 ? "valoración" : "valoraciones"}</>
-                        ) : "Sin valoraciones"}
+                          <>
+                            <b>{average.toFixed(1)}</b>
+                            {` / 5 · ${formatCount(count, "valoración", "valoraciones")}`}
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </span>
                       <span className="comparison-positive">
-                        {doctor.disponibilidad ? <><FiCheck /> {doctor.disponibilidad}</> : "Consultar agenda en el perfil"}
+                        {doctor.disponibilidad ? (
+                          <>
+                            <FiCheck aria-hidden="true" />{" "}
+                            {doctor.disponibilidad}
+                          </>
+                        ) : (
+                          "Consultar agenda en el perfil"
+                        )}
                       </span>
-                      <span>
-                        {price > 0
-                          ? new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(price)
-                          : "Por confirmar"}
-                      </span>
-                      <span>{doctor.ubicacion || "Por confirmar"}</span>
+                      <span>{price}</span>
+                      <span>{doctor.ubicacion || "Sin ubicación"}</span>
                       <span>Consulta particular</span>
-                      <button type="button" onClick={() => { setShowComparison(false); onSelectDoctor(doctor); }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowComparison(false);
+                          onSelectDoctor(doctor);
+                        }}
+                      >
                         Ver perfil
                       </button>
                     </div>

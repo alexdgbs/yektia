@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { doctorsApi } from "../services/doctorsApi";
-import { SOCKET_URL } from "../services/apiConfig";
-import { connectPublicSocket } from "../services/socketClient";
+import { usePublicSocket } from "./useSocket";
+import { doctorRating } from "../components/doctors/doctorPresentation";
 
 const normalizeDoctor = (doctor) => {
-  const ratingCount = Math.max(0, Number(doctor.ratingCount) || 0);
-  return {
-    ...doctor,
-    ratingCount,
-    promedio: ratingCount ? Number(doctor.promedio) || 0 : 0,
-  };
+  const { count, average } = doctorRating(doctor);
+  return { ...doctor, ratingCount: count, promedio: average };
 };
 
 export function useDoctors() {
@@ -17,93 +13,103 @@ export function useDoctors() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    doctorsApi
-      .list()
-      .then((data) => {
-        if (active) {
-          setDoctors(Array.isArray(data) ? data.map(normalizeDoctor) : []);
-          setError("");
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setDoctors([]);
-          setError(
-            requestError?.code === "API_NOT_CONFIGURED"
-              ? requestError.message
-              : "No fue posible cargar el directorio.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadDoctors = useCallback(async () => {
+    try {
+      const data = await doctorsApi.list();
+      setDoctors(Array.isArray(data) ? data.map(normalizeDoctor) : []);
+      setError("");
+    } catch (requestError) {
+      setDoctors([]);
+      setError(
+        requestError?.code === "API_NOT_CONFIGURED"
+          ? requestError.message
+          : "No fue posible cargar el directorio.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (!SOCKET_URL) return undefined;
-    const socket = connectPublicSocket();
-    const onComment = ({ medicoId, comentario }) =>
-      setDoctors((current) =>
-        current.map((doctor) => {
-          if (doctor._id !== medicoId) return doctor;
-          const previous = (doctor.comentarios || []).find(
-            (item) => item._id === comentario._id,
-          );
-          return {
-            ...doctor,
-            comentarios: [
-              ...(doctor.comentarios || []).filter(
-                (item) => item._id !== comentario._id,
-              ),
-              { ...comentario, isMine: previous?.isMine || false },
-            ],
-          };
-        }),
-      );
-    const onCommentDeleted = ({ medicoId, comentarioId }) =>
-      setDoctors((current) =>
-        current.map((doctor) =>
-          doctor._id === medicoId
-            ? {
-                ...doctor,
-                comentarios: (doctor.comentarios || []).filter(
-                  (item) => item._id !== comentarioId,
-                ),
-              }
-            : doctor,
-        ),
-      );
-    const onRating = ({ medicoId, promedio, ratingCount }) =>
-      setDoctors((current) =>
-        current.map((doctor) =>
-          doctor._id === medicoId
-            ? { ...doctor, promedio, ratingCount }
-            : doctor,
-        ),
-      );
-    socket.on("nuevo_comentario", onComment);
-    socket.on("comentario_eliminado", onCommentDeleted);
-    socket.on("nueva_valoracion", onRating);
-    socket.on("perfil_actualizado", ({ medico }) =>
-      setDoctors((current) =>
-        current.map((doctor) =>
-          doctor._id === medico._id ? normalizeDoctor(medico) : doctor,
-        ),
-      ),
+    loadDoctors();
+  }, [loadDoctors]);
+
+  const getDoctor = useCallback(async (doctorId) => {
+    let data;
+    try {
+      data = await doctorsApi.get(doctorId);
+    } catch (error) {
+      if (error?.status === 404 || error?.status === 400) return null;
+      throw error;
+    }
+    if (!data?._id) return null;
+    const normalized = normalizeDoctor(data);
+    setDoctors((current) =>
+      current.some((doctor) => doctor._id === normalized._id)
+        ? current.map((doctor) =>
+            doctor._id === normalized._id ? normalized : doctor,
+          )
+        : [...current, normalized],
     );
-    socket.on("perfil_retirado", ({ medicoId }) =>
-      setDoctors((current) =>
-        current.filter((doctor) => doctor._id !== medicoId),
-      ),
-    );
-    return () => socket.disconnect();
+    return normalized;
   }, []);
+
+  const onComment = ({ medicoId, comentario }) =>
+    setDoctors((current) =>
+      current.map((doctor) => {
+        if (doctor._id !== medicoId) return doctor;
+        const previous = (doctor.comentarios || []).find(
+          (item) => item._id === comentario._id,
+        );
+        return {
+          ...doctor,
+          comentarios: [
+            ...(doctor.comentarios || []).filter(
+              (item) => item._id !== comentario._id,
+            ),
+            { ...comentario, isMine: previous?.isMine || false },
+          ],
+        };
+      }),
+    );
+  const onCommentDeleted = ({ medicoId, comentarioId }) =>
+    setDoctors((current) =>
+      current.map((doctor) =>
+        doctor._id === medicoId
+          ? {
+              ...doctor,
+              comentarios: (doctor.comentarios || []).filter(
+                (item) => item._id !== comentarioId,
+              ),
+            }
+          : doctor,
+      ),
+    );
+  const onRating = ({ medicoId, promedio, ratingCount }) =>
+    setDoctors((current) =>
+      current.map((doctor) =>
+        doctor._id === medicoId ? { ...doctor, promedio, ratingCount } : doctor,
+      ),
+    );
+
+  usePublicSocket(
+    {
+      nuevo_comentario: onComment,
+      comentario_eliminado: onCommentDeleted,
+      nueva_valoracion: onRating,
+      perfil_actualizado: ({ medico }) =>
+        setDoctors((current) =>
+          current.map((doctor) =>
+            doctor._id === medico._id ? normalizeDoctor(medico) : doctor,
+          ),
+        ),
+      perfil_retirado: ({ medicoId }) =>
+        setDoctors((current) =>
+          current.filter((doctor) => doctor._id !== medicoId),
+        ),
+    },
+    [],
+  );
 
   const rateDoctor = useCallback(async (doctorId, stars) => {
     const result =
@@ -181,6 +187,7 @@ export function useDoctors() {
     doctors,
     loading,
     error,
+    getDoctor,
     rateDoctor,
     addComment,
     updateComment,

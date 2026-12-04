@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 import { Appointment } from "../models/Appointment.js";
 
+const MIGRATION_ID = "appointment-slot-index-v1";
+
 async function migrateAppointmentIndexes() {
+  const migrations = mongoose.connection.db.collection("migrations");
+  if (await migrations.findOne({ _id: MIGRATION_ID })) return;
   let indexes;
   try {
     indexes = await Appointment.collection.indexes();
@@ -13,6 +17,14 @@ async function migrateAppointmentIndexes() {
   if (slotIndex?.unique) {
     await Appointment.collection.dropIndex("slot_1");
     await Appointment.collection.createIndex({ slot: 1 }, { name: "slot_1" });
+  }
+  try {
+    await migrations.insertOne({
+      _id: MIGRATION_ID,
+      appliedAt: new Date(),
+    });
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
   }
 }
 

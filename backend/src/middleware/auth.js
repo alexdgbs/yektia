@@ -8,16 +8,15 @@ export const sessionTokenFromCookie = (header = "") => {
       .split(";")
       .map((part) => part.trim().split("="))
       .filter(([key, value]) => key && value)
-      .map(([key, value]) => [key, decodeURIComponent(value)]),
+      .map(([key, value]) => {
+        try {
+          return [key, decodeURIComponent(value)];
+        } catch {
+          return [key, value];
+        }
+      }),
   );
-  return (
-    cookies["__Host-yektia_session"] ||
-    cookies.yektia_session ||
-    // Keep active sessions created before the Yektia rebrand valid until they expire.
-    cookies["__Host-caresync_session"] ||
-    cookies.caresync_session ||
-    ""
-  );
+  return cookies["__Host-yektia_session"] || cookies.yektia_session || "";
 };
 export const sessionHash = (token) =>
   createHash("sha256").update(token).digest("hex");
@@ -94,13 +93,11 @@ export async function requireAuth(request, response, next) {
     request.session = session;
     if (Date.now() - session.lastSeenAt.getTime() > 5 * 60_000)
       Session.updateOne({ _id: session._id }, { lastSeenAt: new Date() }).catch(
-        () => {},
+        (error) => console.error("No se pudo actualizar lastSeenAt.", error),
       );
     return next();
-  } catch {
-    return response
-      .status(401)
-      .json({ message: "Sesión vencida o inválida", requestId: request.id });
+  } catch (error) {
+    return next(error);
   }
 }
 
@@ -119,8 +116,8 @@ export async function optionalAuth(request, _response, next) {
       request.sessionId = session._id;
     }
     return next();
-  } catch {
-    return next();
+  } catch (error) {
+    return next(error);
   }
 }
 

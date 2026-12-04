@@ -8,6 +8,7 @@ import { authRouter } from "./routes/authRoutes.js";
 import { appointmentsRouter } from "./routes/appointmentsRoutes.js";
 import { medicalApplicationsRouter } from "./routes/medicalApplicationsRoutes.js";
 import { openapi } from "./openapi.js";
+import { JSON_BODY_LIMIT } from "./utils/constants.js";
 
 export function createApp({ frontendUrls, io }) {
   const app = express();
@@ -30,6 +31,20 @@ export function createApp({ frontendUrls, io }) {
     response.set("x-request-id", request.id);
     next();
   });
+  app.use((request, response, next) => {
+    const sendJson = response.json.bind(response);
+    response.json = (body) => {
+      if (
+        response.statusCode >= 400 &&
+        body &&
+        typeof body === "object" &&
+        !("requestId" in body)
+      )
+        return sendJson({ ...body, requestId: request.id });
+      return sendJson(body);
+    };
+    next();
+  });
   const allowedOrigins = new Set(frontendUrls);
   app.use(
     cors({
@@ -47,7 +62,7 @@ export function createApp({ frontendUrls, io }) {
     const mutating = ["POST", "PUT", "PATCH", "DELETE"].includes(
       request.method,
     );
-    const usesSession = /(?:^|;\s*)(?:__Host-)?(?:yektia|caresync)_session=/.test(
+    const usesSession = /(?:^|;\s*)(?:__Host-)?yektia_session=/.test(
       request.get("cookie") || "",
     );
     if (!mutating || !usesSession) return next();
@@ -58,7 +73,7 @@ export function createApp({ frontendUrls, io }) {
       requestId: request.id,
     });
   });
-  app.use(express.json({ limit: "32kb" }));
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.get("/api/health", (_request, response) =>
     response.json({ status: "ok", service: "yektia-api" }),
   );
@@ -94,7 +109,12 @@ export function createApp({ frontendUrls, io }) {
     console.error(request.id, error);
     if (error?.type === "entity.too.large")
       return response.status(413).json({
-        message: "El archivo supera el límite de 5 MB",
+        message: "La solicitud supera el límite de 32 KB",
+        requestId: request.id,
+      });
+    if (error?.status && error.status >= 400 && error.status < 500)
+      return response.status(error.status).json({
+        message: error.message || "Solicitud inválida",
         requestId: request.id,
       });
     return response

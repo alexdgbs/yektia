@@ -54,7 +54,32 @@ test("validates weekly schedules and rejects overlapping periods", () => {
     }),
     null,
   );
-  assert.equal(
+  assert.deepEqual(
+    validateSchedule({
+      duration: 45,
+      timezoneOffset: -360,
+      rules: [
+        { day: 1, start: "09:00", end: "18:00" },
+        { day: 2, start: "09:00", end: "18:00" },
+        { day: 3, start: "09:00", end: "18:00" },
+        { day: 4, start: "09:00", end: "18:00" },
+        { day: 5, start: "09:00", end: "14:00" },
+      ],
+    }),
+    {
+      duration: 45,
+      timezoneOffset: -360,
+      rules: [
+        { day: 1, start: "09:00", end: "18:00" },
+        { day: 2, start: "09:00", end: "18:00" },
+        { day: 3, start: "09:00", end: "18:00" },
+        { day: 4, start: "09:00", end: "18:00" },
+        { day: 5, start: "09:00", end: "14:00" },
+      ],
+      blockedDates: [],
+    },
+  );
+  assert.notEqual(
     validateSchedule({
       duration: 45,
       timezoneOffset: -360,
@@ -111,4 +136,44 @@ test("groups appointments by the doctor's local calendar day", () => {
   const bounds = appointmentDayBounds("2026-08-17", -360);
   assert.equal(bounds.startsAt.toISOString(), "2026-08-17T06:00:00.000Z");
   assert.equal(bounds.endsAt.toISOString(), "2026-08-18T06:00:00.000Z");
+});
+
+test("generates twelve 45-minute slots from 09:00 to 17:15 on a 9-18 day", () => {
+  const doctor = {
+    _id: new mongoose.Types.ObjectId(),
+    appointmentDuration: 45,
+    timezoneOffset: -360,
+    weeklySchedule: [{ day: 1, start: "09:00", end: "18:00" }],
+    blockedDates: [],
+  };
+  const slots = buildUpcomingSlots(
+    doctor,
+    new Date("2026-11-29T12:00:00.000Z"),
+    10,
+  );
+  const day = slots.filter((slot) =>
+    slot.startsAt.toISOString().startsWith("2026-11-30"),
+  );
+  assert.equal(day.length, 12);
+  assert.equal(day[0].startsAt.toISOString(), "2026-11-30T15:00:00.000Z");
+  assert.equal(day.at(-1).startsAt.toISOString(), "2026-11-30T23:15:00.000Z");
+  assert.equal(day.at(-1).endsAt.toISOString(), "2026-12-01T00:00:00.000Z");
+});
+
+test("covers at least three calendar months so the agenda can move between them", () => {
+  const doctor = {
+    _id: new mongoose.Types.ObjectId(),
+    appointmentDuration: 45,
+    timezoneOffset: -360,
+    weeklySchedule: [{ day: 1, start: "09:00", end: "18:00" }],
+    blockedDates: [],
+  };
+  const slots = buildUpcomingSlots(
+    doctor,
+    new Date("2026-12-02T06:00:00.000Z"),
+  );
+  const months = new Set(
+    slots.map((slot) => slot.startsAt.toISOString().slice(0, 7)),
+  );
+  assert.equal(months.size >= 3, true);
 });

@@ -1,7 +1,14 @@
 import { motion as Motion, useReducedMotion } from "framer-motion";
 import DoctorDirectory from "../components/doctors/DoctorDirectory";
 
-export default function HomePage({ doctorsState, onSelectDoctor, auth, query, onQueryChange }) {
+export default function HomePage({
+  doctorsState,
+  onSelectDoctor,
+  auth,
+  query,
+  onQueryChange,
+  visibleDoctorId,
+}) {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -19,6 +26,7 @@ export default function HomePage({ doctorsState, onSelectDoctor, auth, query, on
         auth={auth}
         query={query}
         onQueryChange={onQueryChange}
+        visibleDoctorId={visibleDoctorId}
       />
     </Motion.div>
   );

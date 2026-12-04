@@ -1,5 +1,6 @@
 import LoadingSkeleton from "../LoadingSkeleton";
 import { APPOINTMENT, date } from "./accountPresentation";
+import { formatCount } from "../doctors/doctorPresentation";
 
 export default function AppointmentList({
   items,
@@ -7,6 +8,7 @@ export default function AppointmentList({
   mode,
   onUpdate,
   loading,
+  showPolicy = true,
 }) {
   if (loading) {
     return (
@@ -25,14 +27,25 @@ export default function AppointmentList({
           <h2>{title}</h2>
         </div>
         <span className="appointments-list__count">
-          {items.length} {items.length === 1 ? "cita" : "citas"}
+          {formatCount(items.length, "cita", "citas")}
         </span>
       </header>
 
       {items.length ? (
         <div className="appointments-list__items">
           {items.map((item) => {
-            const active = !["cancelled", "completed"].includes(item.status);
+            const isPast = new Date(item.slot?.startsAt).getTime() < Date.now();
+            const displayStatus =
+              isPast && ["pending", "confirmed"].includes(item.status)
+                ? "past"
+                : item.status;
+            const active = !["cancelled", "completed", "past"].includes(
+              displayStatus,
+            );
+            const doctorRemoved =
+              !item.doctor ||
+              item.doctor.verificationStatus === "removed" ||
+              item.doctor.nombre === "Profesional retirado";
             const patientCanCancel =
               new Date(item.slot?.startsAt).getTime() - Date.now() >=
               24 * 60 * 60 * 1000;
@@ -43,39 +56,58 @@ export default function AppointmentList({
                   <strong>
                     {mode === "practice"
                       ? item.patient?.nombre
-                      : item.doctor?.nombre}
+                      : doctorRemoved
+                        ? "El profesional ya no está disponible"
+                        : item.doctor?.nombre}
                   </strong>
                   <span>
                     {mode === "practice"
                       ? item.patient?.email
-                      : item.doctor?.especialidad}
+                      : doctorRemoved
+                        ? "El perfil fue retirado del directorio."
+                        : item.doctor?.especialidad}
                   </span>
                   <time>{date(item.slot?.startsAt)}</time>
-                  {mode === "personal" && active && !patientCanCancel && (
-                    <small>Para cancelar, contacta al consultorio.</small>
-                  )}
+                  {mode === "personal" &&
+                    active &&
+                    !patientCanCancel &&
+                    !doctorRemoved && (
+                      <small>Para cancelar, contacta al consultorio.</small>
+                    )}
                 </div>
 
                 <div className="appointment-meta">
                   <span
-                    className={`appointment-status appointment-status--${item.status}`}
+                    className={`appointment-status appointment-status--${displayStatus}`}
                   >
-                    {APPOINTMENT[item.status]}
+                    {APPOINTMENT[displayStatus]}
                   </span>
 
                   <div className="appointment-actions">
                     {mode === "practice" && item.status === "pending" && (
-                      <button onClick={() => onUpdate(item.id, "confirmed")}>
+                      <button
+                        type="button"
+                        onClick={() => onUpdate(item.id, "confirmed")}
+                      >
                         Confirmar
                       </button>
                     )}
-                    {active && (mode === "practice" || patientCanCancel) && (
-                      <button onClick={() => onUpdate(item.id, "cancelled")}>
-                        Cancelar
-                      </button>
-                    )}
+                    {active &&
+                      (mode === "practice" ||
+                        patientCanCancel ||
+                        doctorRemoved) && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdate(item.id, "cancelled")}
+                        >
+                          Cancelar
+                        </button>
+                      )}
                     {mode === "practice" && item.status === "confirmed" && (
-                      <button onClick={() => onUpdate(item.id, "completed")}>
+                      <button
+                        type="button"
+                        onClick={() => onUpdate(item.id, "completed")}
+                      >
                         Completar
                       </button>
                     )}
@@ -89,9 +121,11 @@ export default function AppointmentList({
         <p className="empty-state">No hay citas en esta sección.</p>
       )}
 
-      <p className="cancellation-policy">
-        Los pacientes pueden cancelar en línea hasta 24 horas antes.
-      </p>
+      {showPolicy && (
+        <p className="cancellation-policy">
+          Los pacientes pueden cancelar en línea hasta 24 horas antes.
+        </p>
+      )}
     </section>
   );
 }

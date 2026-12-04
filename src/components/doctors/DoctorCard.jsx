@@ -2,12 +2,18 @@ import { useState } from "react";
 import {
   FiCalendar,
   FiCheck,
+  FiClock,
   FiLayers,
   FiMapPin,
   FiShield,
 } from "react-icons/fi";
 import RatingStars from "./RatingStars";
-import { doctorInitials, doctorPrice, doctorRating } from "./doctorPresentation";
+import {
+  doctorInitials,
+  doctorPrice,
+  doctorRating,
+  isPriceMissing,
+} from "./doctorPresentation";
 
 export default function DoctorCard({
   doctor,
@@ -19,16 +25,20 @@ export default function DoctorCard({
   const [imageFailed, setImageFailed] = useState(false);
   const initials = doctorInitials(doctor.nombre);
   const { count: ratingCount, average } = doctorRating(doctor);
-  const formattedPrice = doctorPrice(doctor, "Precio por confirmar");
-  const pricePending = doctor.precio === "" || doctor.precio == null;
+  const formattedPrice = doctorPrice(doctor);
+  const pricePending = isPriceMissing(doctor.precio);
   const verified = doctor.verificationStatus === "verified";
 
   return (
     <article className="doctor-card feed-post">
       <div className="feed-post__eyebrow-row">
         <span className="feed-post__kind">
-          {verified ? <FiShield aria-hidden="true" /> : <FiCheck aria-hidden="true" />}
-          {verified ? "Perfil verificado" : "Perfil profesional"}
+          {verified ? (
+            <FiShield aria-hidden="true" />
+          ) : (
+            <FiClock aria-hidden="true" />
+          )}
+          {verified ? "Perfil verificado" : "Verificación pendiente"}
         </span>
       </div>
 
@@ -57,33 +67,35 @@ export default function DoctorCard({
             onClick={() => onSelect(doctor)}
           >
             {doctor.nombre}
-            {verified && <FiCheck aria-label="Verificado" />}
+            {verified && <FiCheck role="img" aria-label="Verificado" />}
           </button>
           <p>{doctor.especialidad || "Especialista"}</p>
           <span className="feed-post__location">
             <FiMapPin aria-hidden="true" />
-            {doctor.ubicacion || "Ubicación por confirmar"}
+            {doctor.ubicacion || "Sin ubicación"}
           </span>
         </div>
       </header>
 
       <div className="feed-post__body">
         <p className="feed-post__description">
-          {doctor.descripcion ||
-            "Consulta su especialidad, ubicación y disponibilidad."}
+          {doctor.descripcion || "Sin descripción."}
         </p>
-        <div className="feed-post__summary" aria-label="Resumen del especialista">
-          <div className="feed-post__summary-rating">
-            <span>Valoración de pacientes</span>
-            <div className="feed-post__rating-row">
-              <RatingStars value={average} />
-              <small>
-                {ratingCount
-                  ? `${average.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? "valoración" : "valoraciones"}`
-                  : "Aún sin valoraciones"}
-              </small>
+        <div
+          className="feed-post__summary"
+          aria-label="Resumen del especialista"
+        >
+          {ratingCount > 0 && (
+            <div className="feed-post__summary-rating">
+              <span>Valoración de pacientes</span>
+              <div className="feed-post__rating-row">
+                <RatingStars value={average} />
+                <small>
+                  {`${average.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? "valoración" : "valoraciones"}`}
+                </small>
+              </div>
             </div>
-          </div>
+          )}
           <div className="feed-post__summary-price">
             <span>Consulta particular</span>
             <strong className={pricePending ? "is-pending" : "is-confirmed"}>
@@ -95,15 +107,17 @@ export default function DoctorCard({
 
       <div className="feed-post__actions">
         <button
-          className="feed-post__action"
           type="button"
+          className="feed-post__action"
           onClick={() => onSelect(doctor, { openCalendar: true })}
         >
           <FiCalendar aria-hidden="true" />
           Disponibilidad
         </button>
         <button
-          className={`feed-post__action ${isCompared ? "is-active" : ""}`}
+          className={
+            isCompared ? "feed-post__action is-active" : "feed-post__action"
+          }
           type="button"
           onClick={() => onCompare(doctor)}
           aria-pressed={isCompared}

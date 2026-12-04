@@ -15,6 +15,21 @@ export const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL?.trim().replace(/\/+$/, "") ||
   configuredApiUrl.replace(/\/api$/, "");
 
+export async function apiRequestBlob(path) {
+  if (!API_URL) {
+    const error = new Error(
+      "Configura VITE_API_REST con la URL pública del backend de Yektia.",
+    );
+    error.code = "API_NOT_CONFIGURED";
+    throw error;
+  }
+  const response = await fetch(`${API_URL}${path}`, {
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error("No fue posible abrir el documento");
+  return response.blob();
+}
+
 async function parseResponse(response) {
   if (response.status === 204) return null;
 
@@ -55,8 +70,10 @@ export async function apiRequest(path, options = {}) {
       headers,
       credentials: "include",
     });
-  } catch {
-    throw new Error("No fue posible conectar con Yektia. Intenta de nuevo.");
+  } catch (error) {
+    throw new Error("No fue posible conectar con Yektia. Intenta de nuevo.", {
+      cause: error,
+    });
   }
 
   const body = await parseResponse(response);

@@ -1,12 +1,13 @@
 import { AvailabilitySlot } from "../models/AvailabilitySlot.js";
-
-const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const minutes = (value) => {
-  const match = TIME.exec(value);
-  return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
-};
-const dateKey = (date, offset) =>
-  new Date(date.getTime() + offset * 60_000).toISOString().slice(0, 10);
+import {
+  APPOINTMENT_DURATIONS,
+  MEXICO_CITY_OFFSET_MINUTES,
+  TIME_PATTERN,
+  TIMEZONE_OFFSET_MAX_MINUTES,
+  TIMEZONE_OFFSET_MIN_MINUTES,
+  timeToMinutes as minutes,
+} from "../utils/constants.js";
+import { dateKeyAtOffset } from "../utils/dates.js";
 export const isCalendarDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
@@ -36,10 +37,10 @@ export function validateSchedule(input) {
     .filter(isCalendarDate)
     .slice(0, 120);
   if (
-    ![15, 30, 45, 60, 90].includes(duration) ||
+    !APPOINTMENT_DURATIONS.includes(duration) ||
     !Number.isInteger(timezoneOffset) ||
-    timezoneOffset < -720 ||
-    timezoneOffset > 840 ||
+    timezoneOffset < TIMEZONE_OFFSET_MIN_MINUTES ||
+    timezoneOffset > TIMEZONE_OFFSET_MAX_MINUTES ||
     rules.length < 1 ||
     rules.length > 7
   )
@@ -49,31 +50,17 @@ export function validateSchedule(input) {
       !Number.isInteger(rule.day) ||
       rule.day < 0 ||
       rule.day > 6 ||
-      minutes(rule.start) < 0 ||
+      !TIME_PATTERN.test(rule.start) ||
+      !TIME_PATTERN.test(rule.end) ||
       minutes(rule.end) <= minutes(rule.start)
     )
       return null;
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  const sorted = [...rules].sort(
-    (a, b) => order.indexOf(a.day) - order.indexOf(b.day),
-  );
-  if (
-    new Set(sorted.map((rule) => rule.day)).size !== sorted.length ||
-    sorted.some(
-      (rule) => rule.start !== sorted[0]?.start || rule.end !== sorted[0]?.end,
-    ) ||
-    sorted.some(
-      (rule, index) =>
-        index &&
-        order.indexOf(rule.day) !== order.indexOf(sorted[index - 1].day) + 1,
-    )
-  )
-    return null;
+  if (new Set(rules.map((rule) => rule.day)).size !== rules.length) return null;
   return { duration, timezoneOffset, rules, blockedDates };
 }
 
-export function buildUpcomingSlots(doctor, now = new Date(), days = 60) {
-  const offset = doctor.timezoneOffset ?? -360;
+export function buildUpcomingSlots(doctor, now = new Date(), days = 90) {
+  const offset = doctor.timezoneOffset ?? MEXICO_CITY_OFFSET_MINUTES;
   const shifted = new Date(now.getTime() + offset * 60_000);
   const base = new Date(
     Date.UTC(
@@ -115,9 +102,9 @@ export function buildUpcomingSlots(doctor, now = new Date(), days = 60) {
 }
 
 export function slotMatchesSchedule(doctor, startsAt) {
-  const offset = doctor.timezoneOffset ?? -360;
+  const offset = doctor.timezoneOffset ?? MEXICO_CITY_OFFSET_MINUTES;
   const local = new Date(startsAt.getTime() + offset * 60_000);
-  if ((doctor.blockedDates || []).includes(dateKey(startsAt, offset)))
+  if ((doctor.blockedDates || []).includes(dateKeyAtOffset(startsAt, offset)))
     return false;
   const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
   return (doctor.weeklySchedule || []).some(
