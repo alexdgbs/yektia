@@ -52,16 +52,7 @@ export default function DoctorDirectory({
     }
   }, [comparedIds]);
   const [showComparison, setShowComparison] = useState(false);
-  const [slowLoad, setSlowLoad] = useState(false);
-  useEffect(() => {
-    if (!loading) return undefined;
-    setSlowLoad(false);
-    const timer = setTimeout(() => setSlowLoad(true), 6000);
-    return () => clearTimeout(timer);
-  }, [loading]);
-  const loadingText = slowLoad
-    ? "Cargando perfiles… La API está despertando, puede tardar unos segundos más."
-    : "Cargando perfiles…";
+  const loadingText = "Cargando perfiles…";
   const [favoritesOnly, setFavoritesOnly] = useState(
     () => new URLSearchParams(window.location.search).get("guardados") === "1",
   );
@@ -163,7 +154,7 @@ export default function DoctorDirectory({
                     <p className="feed-rail-profile__eyebrow">
                       Directorio médico
                     </p>
-                    <p>Perfiles, opiniones y horarios disponibles.</p>
+                    <p>Perfiles con horarios y opiniones.</p>
                   </>
                 )}
               </div>
@@ -180,18 +171,18 @@ export default function DoctorDirectory({
                 <p>
                   <strong>Revisa el perfil</strong>
                   <span>
-                    Confirma especialidad, cédula, ubicación y precio.
+                    Especialidad, cédula, ubicación y precio.
                   </span>
                 </p>
                 <p>
                   <strong>Elige un horario</strong>
                   <span>
-                    Comprueba la disponibilidad antes de enviar tu solicitud.
+                    Revisa qué horarios tiene antes de pedir la cita.
                   </span>
                 </p>
                 <p>
                   <strong>Da seguimiento</strong>
-                  <span>Consulta la confirmación desde tu cuenta.</span>
+                  <span>La confirmación te llega en tu cuenta.</span>
                 </p>
               </div>
             </section>
@@ -209,7 +200,7 @@ export default function DoctorDirectory({
                     {query.trim()
                       ? `Resultados para “${query.trim()}”`
                       : selectedSpecialty === "Todas"
-                        ? "Especialistas para conocer"
+                        ? "Especialistas"
                         : selectedSpecialty}
                   </h2>
                   <span className="search-count" aria-live="polite">
@@ -420,7 +411,7 @@ export default function DoctorDirectory({
                   <FiShield aria-hidden="true" />
                   <span>
                     <strong>Perfiles verificados</strong>
-                    <small>Revisamos las credenciales antes de publicar.</small>
+                    <small>Revisamos cédula y datos antes de publicar el perfil.</small>
                   </span>
                 </li>
                 <li>
@@ -428,7 +419,7 @@ export default function DoctorDirectory({
                   <span>
                     <strong>Sin posiciones pagadas</strong>
                     <small>
-                      Los resultados no se compran ni se patrocinan.
+                      Nadie paga por salir primero.
                     </small>
                   </span>
                 </li>
@@ -436,7 +427,7 @@ export default function DoctorDirectory({
                   <FiCalendar aria-hidden="true" />
                   <span>
                     <strong>Información actualizada</strong>
-                    <small>Disponibilidad y precio ayudan a decidir.</small>
+                    <small>Precio y horarios están en el perfil.</small>
                   </span>
                 </li>
               </ul>
@@ -492,7 +483,7 @@ export default function DoctorDirectory({
             >
               <header>
                 <div>
-                  <span className="eyebrow">Decide con contexto</span>
+                  <span className="eyebrow">Comparación</span>
                   <h2 id="comparison-title">Comparar especialistas</h2>
                 </div>
                 <button
